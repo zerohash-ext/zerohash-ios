@@ -60,6 +60,8 @@ class IntegrationsWebViewMessageHandler: NSObject, WKScriptMessageHandler, WKNav
 
     weak var delegate: IntegrationsWebViewMessageHandlerDelegate?
     private weak var webView: WKWebView?
+    // iOS kills the web content process under memory pressure; a message posted then is lost.
+    private var isContentProcessAlive = true
     private var jwt: String
     private let theme: Theme
     private let appRedirectUrl: URL?
@@ -191,18 +193,33 @@ class IntegrationsWebViewMessageHandler: NSObject, WKScriptMessageHandler, WKNav
         sendMessageToWeb(type: "oauth-success", data: ["success": true, "connectionId": connectionId])
     }
 
+    /// Tells the web SDK that the deposit page's return URL reopened the app, so the
+    /// wallet broadcast `txId`. The web SDK only picks its waiting screen from it.
+    func sendWalletReturn(txId: String) -> Bool {
+        sendMessageToWeb(type: "wallet-return", data: ["txId": txId])
+    }
+
+    /// Tells the web SDK that no installed app could open an external URL, so it stops
+    /// waiting for that app to answer. Only the scheme is sent: the URL can carry a
+    /// WalletConnect pairing secret.
+    @discardableResult
+    func sendExternalOpenFailed(scheme: String) -> Bool {
+        sendMessageToWeb(type: "external-open-failed", data: ["scheme": scheme])
+    }
+
     /// Relays an OAuth failure (provider error / session failure) to the web SDK.
     func sendOAuthError(_ error: String) {
         sendMessageToWeb(type: "oauth-error", data: ["success": false, "error": error])
     }
 
-    private func sendMessageToWeb(type: String, data: [String: Any]) {
-        guard let webView = webView else { return }
+    @discardableResult
+    private func sendMessageToWeb(type: String, data: [String: Any]) -> Bool {
+        guard let webView = webView, isContentProcessAlive else { return false }
 
         do {
             let message: [String: Any] = ["type": type, "data": data]
             let jsonData = try JSONSerialization.data(withJSONObject: message)
-            guard let jsonString = String(data: jsonData, encoding: .utf8) else { return }
+            guard let jsonString = String(data: jsonData, encoding: .utf8) else { return false }
 
             let script = "window.postMessage(\(jsonString));"
             webView.evaluateJavaScript(script) { _, error in
@@ -210,14 +227,22 @@ class IntegrationsWebViewMessageHandler: NSObject, WKScriptMessageHandler, WKNav
                     Log.error("[Bridge] Error sending \(type): \(error.localizedDescription)")
                 }
             }
+            return true
         } catch {
             Log.error("[Bridge] Error serializing \(type): \(error)")
+            return false
         }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        isContentProcessAlive = false
+        Log.error("[Bridge] Web content process terminated")
     }
 
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isContentProcessAlive = true
         self.webView = webView
         #if DEBUG
             print("[Bridge] Page finished loading: \(webView.url?.host ?? "nil")")

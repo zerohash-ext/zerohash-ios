@@ -101,6 +101,38 @@ final class FundDepositEventTests: XCTestCase {
         XCTAssertEqual(event.accountMatchingReason, "name mismatch")
     }
 
+    /// The ids that match the deposit to the Fund webhook. On UTXO chains the
+    /// transaction id carries the output index, so it must arrive untouched.
+    func testKeepsTheFundIds() {
+        var payload = depositPayload(statusValue: "PROCESSED")
+        payload["fundId"] = "fund-dep-789"
+        payload["transactionId"] = "8615abc-5"
+
+        let event = FundDepositEvent(from: payload)
+
+        XCTAssertEqual(event.fundId, "fund-dep-789")
+        XCTAssertEqual(event.transactionId, "8615abc-5")
+    }
+
+    /// The fund id arrives once the deposit is matched, before it is processed.
+    func testKeepsTheFundIdBeforeTheTransactionId() {
+        var payload = depositPayload(statusValue: "PROCESSED", validationStatus: "PENDING")
+        payload["fundId"] = "fund-dep-789"
+
+        let event = FundDepositEvent(from: payload)
+
+        XCTAssertEqual(event.fundId, "fund-dep-789")
+        XCTAssertNil(event.transactionId)
+    }
+
+    /// Pay deposits, crypto deposits and unmatched deposits carry neither id.
+    func testHasNoFundIdsWhenTheWebSendsNone() {
+        let event = FundDepositEvent(from: depositPayload(statusValue: "PROCESSED"))
+
+        XCTAssertNil(event.fundId)
+        XCTAssertNil(event.transactionId)
+    }
+
     func testToleratesAnAbsentValidationAndAnEmptyPayload() {
         let withoutValidation = FundDepositEvent(from: depositPayload(statusValue: "PROCESSED"))
         XCTAssertNil(withoutValidation.accountMatchingStatus)

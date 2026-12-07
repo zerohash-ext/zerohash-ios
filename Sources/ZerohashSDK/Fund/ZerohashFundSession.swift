@@ -43,7 +43,10 @@ public class ZerohashFundSession {
             theme: theme,
             appRedirectUrl: appRedirectUrl,
             callbacks: IntegrationsWebViewCallbacks(
-                onClose: callbacks.onClose,
+                onClose: { [weak self, callbacks] in
+                    self?.finish()
+                    callbacks.onClose?()
+                },
                 // Fund completes a deposit; the bridge hands back the raw payload
                 // and this session types it as a `FundEvent`.
                 onCompleted: { [callbacks] data, jsonString in
@@ -79,6 +82,7 @@ public class ZerohashFundSession {
         }
 
         isPresented = true
+        ZerohashSDK.activeWalletFlow = webVC
         viewController.present(nav, animated: true)
     }
 
@@ -93,6 +97,13 @@ public class ZerohashFundSession {
     /// Cancels the current session
     public func cancel() {
         webViewController?.dismiss(animated: true)
+        finish()
+    }
+
+    private func finish() {
+        if ZerohashSDK.activeWalletFlow === webViewController {
+            ZerohashSDK.activeWalletFlow = nil
+        }
         webViewController = nil
         isPresented = false
     }

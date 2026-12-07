@@ -52,7 +52,7 @@ class IntegrationsWebViewController: UIViewController,
         self.jwt = jwt
         self.environment = environment
         self.theme = theme
-        self.appRedirectUrl = appRedirectUrl
+        self.appRedirectUrl = AppRedirect.universalLink(appRedirectUrl)
         self.callbacks = callbacks
         super.init(nibName: nil, bundle: nil)
     }
@@ -99,6 +99,18 @@ class IntegrationsWebViewController: UIViewController,
         if isBeingDismissed || isMovingFromParent {
             fireClose()
         }
+    }
+
+    // MARK: - Wallet return
+
+    /// Forwards the host's `appRedirectUrl` when the deposit page reopened the app
+    /// after a wallet broadcast. Only a URL that matches the configured redirect and
+    /// carries a well-formed transaction id is passed on; anything else is ignored.
+    func handleReturnUrl(_ url: URL) -> Bool {
+        guard let txId = WalletReturn.transactionId(from: url, appRedirectUrl: appRedirectUrl),
+            let messageHandler
+        else { return false }
+        return messageHandler.sendWalletReturn(txId: txId)
     }
 
     // MARK: - Theme
@@ -367,7 +379,11 @@ class IntegrationsWebViewController: UIViewController,
                 Log.error("[Integrations] Blocked external navigation to unknown scheme: \(scheme)")
                 return
             }
-            UIApplication.shared.open(parsedURL, options: [:], completionHandler: nil)
+            UIApplication.shared.open(parsedURL, options: [:]) { [weak self] opened in
+                guard !opened else { return }
+                Log.error("[Integrations] No installed app opened the external scheme: \(scheme)")
+                self?.messageHandler.sendExternalOpenFailed(scheme: scheme)
+            }
         }
     }
 

@@ -81,7 +81,7 @@ final class WalletSchemeStore: @unchecked Sendable {
     }
 }
 
-/// Extracts the scheme of every `mobile.native` deep link in a wallet book.
+/// Extracts the scheme of every mobile deep link (WalletConnect and in-app browser) in a wallet book.
 /// Same rules as scripts/generate-wallet-schemes.mjs.
 enum WalletBookParser {
     private static let schemeShape = try! NSRegularExpression(pattern: "^[a-z][a-z0-9+.-]*$")
@@ -94,12 +94,11 @@ enum WalletBookParser {
 
         var result = Set<String>()
         for case let wallet as [String: Any] in wallets.values {
-            guard
-                let mobile = wallet["mobile"] as? [String: Any],
-                let native = mobile["native"] as? String,
-                let scheme = scheme(of: native)
-            else { continue }
-            result.insert(scheme)
+            guard let mobile = wallet["mobile"] as? [String: Any] else { continue }
+            for key in ["native", "inAppBrowser", "inAppBrowserV2"] {
+                guard let link = mobile[key] as? String, let scheme = scheme(of: link) else { continue }
+                result.insert(scheme)
+            }
         }
         return result
     }

@@ -10,6 +10,9 @@ final class WalletSchemeStoreTests: XCTestCase {
       "spaced": {"mobile": {"native": " payperless://"}},
       "upper": {"mobile": {"native": "MyWallet://wc"}},
       "dotted": {"mobile": {"native": "app.dosivault://"}},
+      "dapp": {"mobile": {"inAppBrowser": "tpdapp://open?params="}},
+      "dappv2": {"mobile": {"inAppBrowserV2": "rainbow://dapp?url=", "native": "https://rnbwapp.com/wc"}},
+      "httpsdapp": {"mobile": {"inAppBrowser": "https://phantom.app/ul/browse/"}},
       "evil": {"mobile": {"native": "javascript:alert(1)"}},
       "phone": {"mobile": {"native": "tel:+1"}},
       "https": {"mobile": {"native": "https://example.com"}},
@@ -26,8 +29,8 @@ final class WalletSchemeStoreTests: XCTestCase {
         defaults.removePersistentDomain(forName: "WalletSchemeStoreTests")
     }
 
-    func testParserExtractsNormalizedNativeSchemes() {
-        XCTAssertEqual(WalletBookParser.schemes(from: walletBook), ["okxwallet", "bnc", "payperless", "mywallet", "app.dosivault"])
+    func testParserExtractsNormalizedMobileSchemes() {
+        XCTAssertEqual(WalletBookParser.schemes(from: walletBook), ["okxwallet", "bnc", "payperless", "mywallet", "app.dosivault", "tpdapp", "rainbow"])
     }
 
     func testParserIgnoresMalformedPayloads() {
@@ -56,7 +59,7 @@ final class WalletSchemeStoreTests: XCTestCase {
         wait(for: [fetched], timeout: 1)
 
         XCTAssertTrue(store.schemes.contains("bnc"))
-        XCTAssertEqual(Set(defaults.stringArray(forKey: WalletSchemeStore.schemesKey) ?? []), ["okxwallet", "bnc", "payperless", "mywallet", "app.dosivault"])
+        XCTAssertEqual(Set(defaults.stringArray(forKey: WalletSchemeStore.schemesKey) ?? []), ["okxwallet", "bnc", "payperless", "mywallet", "app.dosivault", "tpdapp", "rainbow"])
         XCTAssertNotNil(defaults.object(forKey: WalletSchemeStore.fetchedAtKey) as? Date)
     }
 

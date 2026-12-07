@@ -18,6 +18,12 @@ internal enum Log {
         os_log("%{public}@", log: osLog, type: .debug, message())
         #endif
     }
+
+    static func warning(_ message: @autoclosure () -> String) {
+        #if DEBUG
+        os_log("%{public}@", log: osLog, type: .default, message())
+        #endif
+    }
 }
 
 // MARK: - Bridge/Automation structured loggers

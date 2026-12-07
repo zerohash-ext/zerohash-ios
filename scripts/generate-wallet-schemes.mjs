@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Regenerates Sources/ZerohashSDK/Internal/WalletSchemes.generated.swift from
-// Dynamic's wallet book: the custom URL scheme of every wallet's mobile deep link.
+// Dynamic's wallet book: the custom URL scheme of every wallet's mobile deep link
+// (WalletConnect and in-app browser links).
 //
 //   node scripts/generate-wallet-schemes.mjs              fetch the wallet book
 //   node scripts/generate-wallet-schemes.mjs --from f.json  use a local copy
@@ -24,15 +25,27 @@ const fromIndex = process.argv.indexOf('--from');
 const source = fromIndex > -1 ? readFileSync(process.argv[fromIndex + 1], 'utf8') : await (await fetch(WALLET_BOOK_URL)).text();
 const book = JSON.parse(source);
 
-const schemes = new Set();
-for (const wallet of Object.values(book.wallets ?? {})) {
-  const native = wallet?.mobile?.native;
-  if (typeof native !== 'string') continue;
-  const scheme = native.trim().split(':', 1)[0].toLowerCase();
-  if (SCHEME.test(scheme) && !RESERVED.has(scheme)) schemes.add(scheme);
-}
+const mobileLinks = (wallet) => {
+  const mobile = wallet?.mobile ?? {};
+  return [mobile.native, mobile.inAppBrowser, mobile.inAppBrowserV2].filter((link) => typeof link === 'string');
+};
 
-const sorted = [...schemes].sort();
+const schemeOf = (link) => link.trim().split(':', 1)[0].toLowerCase();
+
+const isCustomScheme = (scheme) => SCHEME.test(scheme) && !RESERVED.has(scheme);
+
+const collectSchemes = (book) => {
+  const schemes = new Set();
+  for (const wallet of Object.values(book.wallets ?? {})) {
+    for (const link of mobileLinks(wallet)) {
+      const scheme = schemeOf(link);
+      if (isCustomScheme(scheme)) schemes.add(scheme);
+    }
+  }
+  return schemes;
+};
+
+const sorted = [...collectSchemes(book)].sort();
 const body = sorted.map((s) => `        "${s}",`).join('\n');
 writeFileSync(
   OUTPUT,

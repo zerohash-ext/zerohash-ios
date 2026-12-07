@@ -56,7 +56,7 @@ Add ZerohashSDK as a dependency in your `Package.swift` file:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/zerohash-ext/zerohash-ios", .upToNextMinor(from: "1.5.0"))
+    .package(url: "https://github.com/zerohash-ext/zerohash-ios", .upToNextMinor(from: "1.6.0"))
 ]
 ```
 
@@ -495,12 +495,22 @@ deposit.networkId              // String? — network identifier (e.g. "ethereum
 deposit.amount                 // String? — amount deposited
 deposit.accountMatchingStatus  // String? — "PENDING", "VALID", "INVALID", "ERROR"
 deposit.accountMatchingReason  // String? — why account matching failed
+deposit.fundId                 // String? — Fund deposits only: same as FundEvent.fundId
+deposit.transactionId          // String? — Fund deposits only: same as FundEvent.transactionId
 deposit.data                   // [String: Any] — raw event payload
 deposit.jsonString             // String  — raw JSON string
 ```
 
 On a name mismatch, `accountMatchingReason` is the only explanation available
 anywhere in the stack, so prefer it over reporting a bare id.
+
+For a Fund deposit, `fundId` and `transactionId` are the same ids as `FundEvent`
+and the Fund webhook (`fund_id`, `transaction_id`), so you can match an
+external-source deposit to the webhook the same way as a manual one. `fundId`
+arrives once the deposit is matched on-chain, and `transactionId` once it is
+processed, so an event can carry the first without the second. Neither is set for
+a Crypto Deposits session. `transactionId` is not always the chain hash: on UTXO
+chains it carries the output index (`<hash>-<vout>`).
 
 A manual or Pay deposit is unaffected: it is terminal, and reaches
 `onCompleted`/`onFailed` with all seven `FundEvent` fields as listed above.
@@ -632,13 +642,38 @@ Without `appRedirectUrl`, the wallet opens a zerohash page in the browser that a
 ```swift
 let session = ZerohashSDK.configureFund(
     jwt: token,
-    appRedirectUrl: URL(string: "yourapp://zerohash-redirect")
+    appRedirectUrl: URL(string: "https://yourapp.example/zerohash-redirect")
 )
 ```
 
-- Use a universal link (`https://`) or a custom URL scheme (`yourapp://`). Register it for your app (Associated Domains, or `CFBundleURLTypes` in `Info.plist`).
-- The SDK keeps its own state while the other app is open. When your app receives this URL, do not navigate away from the SDK. Treat the URL as a no-op.
-- The URL must be absolute (with a scheme). A relative URL is ignored, and a wallet then opens the zerohash page instead.
+- The link must be a universal link (`https://`): register the domain under Associated Domains and publish the `apple-app-site-association` file for it, so iOS opens your app for the link. The SDK ignores a custom URL scheme (`yourapp://`), because some wallets block custom schemes inside their in-app browser and the user then stays on a zerohash page. An ignored link behaves as if `appRedirectUrl` was not set, and the SDK logs an error in debug builds.
+- The SDK keeps its own state while the other app is open. When your app receives this URL, do not navigate away from the SDK. Hand it to the SDK and do nothing else.
+
+Forward the URL to the SDK when your app is opened with it. Which callback fires depends on how your app is set up, so cover the ones that apply to you:
+
+```swift
+// SwiftUI
+.onOpenURL { url in
+    ZerohashSDK.handleReturnUrl(url)
+}
+
+// UIKit without scenes
+func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+    guard userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL else { return false }
+    return ZerohashSDK.handleReturnUrl(url)
+}
+
+// UIKit with scenes
+func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    if let url = userActivity.webpageURL {
+        ZerohashSDK.handleReturnUrl(url)
+    }
+}
+```
+
+If the app was not running, iOS passes the URL in the launch options or in `scene(_:willConnectTo:options:)` instead. There is no flow on screen at that point, so the SDK ignores the URL and the deposit is picked up by the normal detection once the user starts the flow again.
+
+When a wallet deposit runs in the wallet's in-app browser, the zerohash page opens this link with `zh_wallet_return=sent&zh_tx=<transaction id>` in its query once the wallet broadcast the transfer. `handleReturnUrl` passes that to the Fund or crypto-deposits flow on screen, which then shows the processing screen right away instead of waiting for the deposit to be detected. It returns `true` only when that flow received it, and `false` for any other URL or when no such flow is on screen, so it is safe to call with every URL your app receives. Without the call the flow still completes once the deposit is detected.
 
 ## Contact
 

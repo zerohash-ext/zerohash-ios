@@ -48,7 +48,10 @@ public class ZerohashCryptoDepositsSession {
             theme: theme,
             appRedirectUrl: appRedirectUrl,
             callbacks: IntegrationsWebViewCallbacks(
-                onClose: callbacks.onClose,
+                onClose: { [weak self] in
+                    self?.finish()
+                    callbacks.onClose?()
+                },
                 onCompleted: { data, jsonString in
                     callbacks.onCompleted?(CryptoDepositsEvent(from: data, jsonString: jsonString))
                 },
@@ -83,6 +86,7 @@ public class ZerohashCryptoDepositsSession {
         }
 
         isPresented = true
+        ZerohashSDK.activeWalletFlow = webVC
         viewController.present(nav, animated: true)
     }
 
@@ -97,6 +101,13 @@ public class ZerohashCryptoDepositsSession {
     /// Cancels the current session
     public func cancel() {
         webViewController?.dismiss(animated: true)
+        finish()
+    }
+
+    private func finish() {
+        if ZerohashSDK.activeWalletFlow === webViewController {
+            ZerohashSDK.activeWalletFlow = nil
+        }
         webViewController = nil
         isPresented = false
     }

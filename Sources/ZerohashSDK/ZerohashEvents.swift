@@ -94,6 +94,15 @@ public struct IntegrationsDepositEvent {
     /// Why account matching failed. On a name mismatch this is the only explanation
     /// available anywhere in the stack, so prefer it over reporting a bare id.
     public let accountMatchingReason: String?
+    /// Fund the deposit was credited to: the same `fundId` as Fund's `FundEvent` and
+    /// the Fund webhook's `fund_id`. Set only for a Fund deposit, and only once the
+    /// deposit is matched on-chain.
+    public let fundId: String?
+    /// Backend transaction id: the same `transactionId` as Fund's `FundEvent` and the
+    /// Fund webhook's `transaction_id`. Set only for a Fund deposit, once it is
+    /// processed, so it can be absent while `fundId` is set. Not always the chain
+    /// hash: on UTXO chains it carries the output index (`<hash>-<vout>`).
+    public let transactionId: String?
     /// Untouched bridge payload, for anything not surfaced above.
     public let data: [String: Any]
     public let jsonString: String
@@ -127,6 +136,8 @@ public struct IntegrationsDepositEvent {
         let matchingStatus = validation?["status"] as? String
         self.accountMatchingStatus = matchingStatus
         self.accountMatchingReason = validation?["reason"] as? String
+        self.fundId = data["fundId"] as? String
+        self.transactionId = data["transactionId"] as? String
         let matchingBlocks = matchingStatus
             .map { Self.nonSuccessMatchingStatuses.contains($0.lowercased()) } ?? false
         self.success = statusValue?.lowercased() == Self.successStatus && !matchingBlocks
